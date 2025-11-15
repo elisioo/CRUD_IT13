@@ -1,0 +1,202 @@
+﻿@page "/"
+@using Ordering_Sorono_IT13.Data
+@using Ordering_Sorono_IT13.Models
+
+<div class="page-container">
+    <!-- Top Bar -->
+    <div class="top-bar">
+        <div class="row align-items-center">
+            <div class="col-md-6">
+                <h2 class="page-title">Dashboard</h2>
+                <p class="page-subtitle">Welcome back! Here's what's happening today.</p>
+            </div>
+            <div class="col-md-6">
+                <div class="search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" class="form-control" placeholder="Search..." @bind="searchQuery" @bind:event="oninput" @onkeyup="SearchOrders" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stats Cards -->
+    <div class="row g-4 mb-4">
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <p class="stat-label">Total Orders</p>
+                        <h2 class="stat-value">@totalOrders</h2>
+                    </div>
+                    <div class="stat-icon bg-primary">
+                        <i class="fas fa-shopping-cart"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <p class="stat-label">Pending</p>
+                        <h2 class="stat-value">@pendingOrders</h2>
+                    </div>
+                    <div class="stat-icon bg-warning">
+                        <i class="fas fa-clock"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <p class="stat-label">Completed</p>
+                        <h2 class="stat-value">@completedOrders</h2>
+                    </div>
+                    <div class="stat-icon bg-success">
+                        <i class="fas fa-check-circle"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <p class="stat-label">Revenue</p>
+                        <h2 class="stat-value">Php @totalRevenue.ToString("N2")</h2>
+                    </div>
+                    <div class="stat-icon bg-info">
+                        <i class="bi bi-wallet"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Orders Table -->
+    <div class="table-card">
+        <h4 class="table-title">Recent Orders</h4>
+        <div class="table-responsive">
+            @if (isLoading)
+            {
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2 text-muted">Loading orders...</p>
+                </div>
+            }
+            else if (displayedOrders == null || !displayedOrders.Any())
+            {
+                <div class="text-center py-5">
+                    <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+                    <p class="text-muted">No orders found</p>
+                </div>
+            }
+            else
+            {
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Order ID</th>
+                            <th>Customer</th>
+                            <th>Items</th>
+                            <th>Total</th>
+                            <th>Status</th>
+                            <th>Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var order in displayedOrders)
+                        {
+                            <tr>
+                                <td>#@order.Id.ToString("D3")</td>
+                                <td>@order.Customer</td>
+                                <td>@order.Items</td>
+                                <td>Php @order.Total.ToString("F2")</td>
+                                <td>
+                                    <span class="badge bg-@GetStatusBadgeClass(order.Status)">
+                                        @order.Status
+                                    </span>
+                                </td>
+                                <td>@order.Date.ToString("yyyy-MM-dd")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private OrderService orderService = new OrderService();
+    private string searchQuery = "";
+    private List<Order> recentOrders = new List<Order>();
+    private List<Order> displayedOrders = new List<Order>();
+    private bool isLoading = true;
+
+    // Statistics
+    private int totalOrders = 0;
+    private int pendingOrders = 0;
+    private int completedOrders = 0;
+    private decimal totalRevenue = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        await Task.Run(() =>
+        {
+            try
+            {
+                // Get statistics
+                var stats = orderService.GetOrderStatistics();
+                totalOrders = stats.ContainsKey("Total") ? stats["Total"] : 0;
+                pendingOrders = stats.ContainsKey("Pending") ? stats["Pending"] : 0;
+                completedOrders = stats.ContainsKey("Completed") ? stats["Completed"] : 0;
+                totalRevenue = orderService.GetTotalRevenue();
+
+                // Get recent orders (top 10)
+                recentOrders = orderService.GetAllOrders().Take(10).ToList();
+                displayedOrders = recentOrders;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error loading data: {ex.Message}");
+            }
+        });
+        isLoading = false;
+        StateHasChanged();
+    }
+
+    private void SearchOrders()
+    {
+        if (string.IsNullOrWhiteSpace(searchQuery))
+        {
+            displayedOrders = recentOrders;
+        }
+        else
+        {
+            displayedOrders = orderService.SearchOrders(searchQuery).Take(10).ToList();
+        }
+        StateHasChanged();
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Completed" => "success",
+            "Processing" => "info",
+            "Pending" => "warning",
+            _ => "secondary"
+        };
+    }
+}

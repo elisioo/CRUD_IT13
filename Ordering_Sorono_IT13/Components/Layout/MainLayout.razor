@@ -1,0 +1,100 @@
+﻿@inherits LayoutComponentBase
+
+<div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar @GetSidebarClass()" id="sidebar">
+        <div class="sidebar-header">
+            <div class="logo-container">
+                <div class="logo-icon">
+                    <i class="fas fa-utensils"></i>
+                </div>
+                <div class="logo-text">
+                    <h1 class="logo-title">Ordering</h1>
+                    <p class="logo-subtitle">Transaction</p>
+                </div>
+            </div>
+            <button class="toggle-btn" @onclick="ToggleSidebar">
+                <i class="fas @(sidebarCollapsed ? "fa-bars" : "fa-times")"></i>
+            </button>
+        </div>
+
+        <nav class="nav-menu">
+            <div class="nav-section">
+                <div class="section-title">General</div>
+                <ul style="list-style: none; padding: 0; margin: 0;">
+                    <li class="nav-item">
+                        <a href="/"
+                           class="nav-link @GetNavLinkClass("dashboard")"
+                           @onclick="@(() => SetPage("dashboard"))">
+                            <i class="fas fa-th-large"></i>
+                            <span>Dashboard</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="/orders"
+                           class="nav-link @GetNavLinkClass("orders")"
+                           @onclick="@(() => SetPage("orders"))">
+                            <i class="fas fa-shopping-cart"></i>
+                            <span>Orders</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="/menu"
+                           class="nav-link @GetNavLinkClass("menu")"
+                           @onclick="@(() => SetPage("menu"))">
+                            <i class="fas fa-utensils"></i>
+                            <span>Menu Items</span>
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </nav>
+
+        <div class="user-profile">
+            <div class="user-info">
+                <div class="user-avatar">
+                    <i class="fas fa-user"></i>
+                </div>
+                <div class="user-details">
+                    <p class="user-name">Admin</p>
+                    <p class="user-role">Administrator</p>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content @GetMainContentClass()">
+        @Body
+    </main>
+</div>
+
+@code {
+    private bool sidebarCollapsed = false;
+    private string currentPage = "dashboard";
+
+    private void ToggleSidebar()
+    {
+        sidebarCollapsed = !sidebarCollapsed;
+    }
+
+    private void SetPage(string page)
+    {
+        currentPage = page;
+    }
+
+    private string GetSidebarClass()
+    {
+        return sidebarCollapsed ? "collapsed" : "";
+    }
+
+    private string GetMainContentClass()
+    {
+        return sidebarCollapsed ? "expanded" : "";
+    }
+
+    private string GetNavLinkClass(string page)
+    {
+        return currentPage == page ? "active" : "";
+    }
+}

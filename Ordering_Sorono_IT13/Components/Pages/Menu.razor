@@ -1,0 +1,593 @@
+﻿@page "/menu"
+@using Ordering_Sorono_IT13.Data
+@using Ordering_Sorono_IT13.Models
+
+<div class="page-container">
+    <!-- Top Bar -->
+    <div class="top-bar">
+        <div class="row align-items-center">
+            <div class="col-md-6">
+                <h2 class="page-title">Menu Management</h2>
+                <p class="page-subtitle">Manage your restaurant menu items and categories.</p>
+            </div>
+            <div class="col-md-6">
+                <div class="search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" class="form-control" placeholder="Search menu items..." @bind="searchQuery" @bind:event="oninput" @onkeyup="PerformSearch" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Menu Header -->
+    <div class="menu-header">
+        <div class="d-flex align-items-center gap-3">
+            <h4 class="section-title">@(showArchived ? "Archived Menu Items" : "Active Menu Items")</h4>
+            <button class="btn btn-sm @(showArchived ? "btn-secondary" : "btn-outline-secondary")" @onclick="ToggleArchived">
+                <i class="fas fa-@(showArchived ? "list" : "archive")"></i>
+                @(showArchived ? "Show Active" : "Show Archived")
+            </button>
+        </div>
+        <button class="btn btn-primary" @onclick="OpenAddModal">
+            <i class="fas fa-plus me-2"></i>Add Menu Item
+        </button>
+    </div>
+
+    <!-- Category Filter -->
+    @if (!showArchived)
+    {
+        <div class="category-filter">
+            <button class="category-btn @(selectedCategory == "All" ? "active" : "")" @onclick='() => FilterByCategory("All")'>
+                All Items
+            </button>
+            <button class="category-btn @(selectedCategory == "Appetizers" ? "active" : "")" @onclick='() => FilterByCategory("Appetizers")'>
+                Appetizers
+            </button>
+            <button class="category-btn @(selectedCategory == "Main Course" ? "active" : "")" @onclick='() => FilterByCategory("Main Course")'>
+                Main Course
+            </button>
+            <button class="category-btn @(selectedCategory == "Desserts" ? "active" : "")" @onclick='() => FilterByCategory("Desserts")'>
+                Desserts
+            </button>
+            <button class="category-btn @(selectedCategory == "Beverages" ? "active" : "")" @onclick='() => FilterByCategory("Beverages")'>
+                Beverages
+            </button>
+        </div>
+    }
+
+    <!-- Menu Items Table -->
+    <div class="table-card">
+        <div class="table-responsive">
+            @if (isLoading)
+            {
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2 text-muted">Loading menu items...</p>
+                </div>
+            }
+            else if (displayedMenuItems == null || !displayedMenuItems.Any())
+            {
+                <div class="text-center py-5">
+                    <i class="fas fa-utensils fa-3x text-muted mb-3"></i>
+                    <p class="text-muted">@(showArchived ? "No archived menu items" : "No menu items found")</p>
+                </div>
+            }
+            else
+            {
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Item Name</th>
+                            <th>Category</th>
+                            <th>Price</th>
+                            <th>Description</th>
+                            <th>Availability</th>
+                            <th>Date Added</th>
+                            @if (showArchived)
+                            {
+                                <th>Archived Date</th>
+                            }
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in displayedMenuItems)
+                        {
+                            <tr>
+                                <td>#@item.Id.ToString("D3")</td>
+                                <td class="fw-medium">@item.ItemName</td>
+                                <td>
+                                    <span class="badge bg-@GetCategoryBadgeClass(item.Category)">
+                                        @item.Category
+                                    </span>
+                                </td>
+                                <td class="fw-semibold">Php @item.Price.ToString("N2")</td>
+                                <td class="text-muted description-cell">@item.Description</td>
+                                <td>
+                                    @if (!showArchived)
+                                    {
+                                        <span class="badge bg-@(item.IsAvailable ? "success" : "danger")">
+                                            @(item.IsAvailable ? "Available" : "Unavailable")
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">N/A</span>
+                                    }
+                                </td>
+                                <td class="text-muted">@item.DateAdded.ToString("yyyy-MM-dd")</td>
+                                @if (showArchived)
+                                {
+                                    <td class="text-muted">@item.ArchivedDate?.ToString("yyyy-MM-dd HH:mm")</td>
+                                }
+                                <td>
+                                    @if (!showArchived)
+                                    {
+                                        <button class="btn btn-sm btn-action btn-primary me-1"
+                                                @onclick="() => OpenEditModal(item)"
+                                                title="Edit">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-action @(item.IsAvailable ? "btn-warning" : "btn-success") me-1"
+                                                @onclick="() => ToggleAvailability(item.Id)"
+                                                title="@(item.IsAvailable ? "Mark Unavailable" : "Mark Available")">
+                                            <i class="fas fa-@(item.IsAvailable ? "eye-slash" : "eye")"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-action btn-secondary"
+                                                @onclick="() => ArchiveMenuItem(item.Id)"
+                                                title="Archive">
+                                            <i class="fas fa-archive"></i>
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-sm btn-action btn-success me-1"
+                                                @onclick="() => RestoreMenuItem(item.Id)"
+                                                title="Restore">
+                                            <i class="fas fa-undo"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-action btn-danger"
+                                                @onclick="() => ShowDeleteConfirmation(item.Id)"
+                                                title="Delete Permanently">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- Add/Edit Modal -->
+@if (showModal)
+{
+    <div class="modal-backdrop fade show"></div>
+    <div class="modal fade show" style="display: block;" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">@(isEditMode ? "Edit Menu Item" : "Add New Menu Item")</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Item Name <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control @(validationErrors.ContainsKey("ItemName") ? "is-invalid" : "")"
+                                   @bind="currentMenuItem.ItemName" placeholder="Enter item name" />
+                            @if (validationErrors.ContainsKey("ItemName"))
+                            {
+                                <div class="invalid-feedback">@validationErrors["ItemName"]</div>
+                            }
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Category <span class="text-danger">*</span></label>
+                            <select class="form-select @(validationErrors.ContainsKey("Category") ? "is-invalid" : "")"
+                                    @bind="currentMenuItem.Category">
+                                <option value="">Select Category</option>
+                                <option value="Appetizers">Appetizers</option>
+                                <option value="Main Course">Main Course</option>
+                                <option value="Desserts">Desserts</option>
+                                <option value="Beverages">Beverages</option>
+                            </select>
+                            @if (validationErrors.ContainsKey("Category"))
+                            {
+                                <div class="invalid-feedback">@validationErrors["Category"]</div>
+                            }
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Price (Php) <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control @(validationErrors.ContainsKey("Price") ? "is-invalid" : "")"
+                                   @bind="currentMenuItem.Price" placeholder="0.00" step="0.01" />
+                            @if (validationErrors.ContainsKey("Price"))
+                            {
+                                <div class="invalid-feedback">@validationErrors["Price"]</div>
+                            }
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Availability</label>
+                            <select class="form-select" @bind="currentMenuItem.IsAvailable">
+                                <option value="true">Available</option>
+                                <option value="false">Unavailable</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-control" rows="3" @bind="currentMenuItem.Description"
+                              placeholder="Enter item description (optional)"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveMenuItem" disabled="@isSaving">
+                        @if (isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                        }
+                        @(isEditMode ? "Update" : "Save") Menu Item
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Delete Confirmation Modal -->
+@if (showDeleteConfirmation)
+{
+    <div class="modal-backdrop fade show"></div>
+    <div class="modal fade show" style="display: block;" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title">⚠️ Confirm Permanent Delete</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseDeleteConfirmation"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0">Are you sure you want to <strong>permanently delete</strong> this menu item?</p>
+                    <p class="text-danger mb-0 mt-2"><small>This action cannot be undone!</small></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseDeleteConfirmation">Cancel</button>
+                    <button type="button" class="btn btn-danger" @onclick="ConfirmDelete">
+                        <i class="fas fa-trash me-2"></i>Delete Permanently
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private MenuItemService menuService = new MenuItemService();
+    private string searchQuery = "";
+    private string selectedCategory = "All";
+    private bool showModal = false;
+    private bool showDeleteConfirmation = false;
+    private bool isEditMode = false;
+    private bool isSaving = false;
+    private bool isLoading = true;
+    private bool showArchived = false;
+    private int itemToDelete = 0;
+    private MenuItem currentMenuItem = new MenuItem();
+    private List<MenuItem> menuItems = new List<MenuItem>();
+    private List<MenuItem> displayedMenuItems = new List<MenuItem>();
+    private Dictionary<string, string> validationErrors = new Dictionary<string, string>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMenuItems();
+    }
+
+    private async Task LoadMenuItems()
+    {
+        isLoading = true;
+        await Task.Run(() =>
+        {
+            try
+            {
+                if (showArchived)
+                {
+                    menuItems = menuService.GetArchivedMenuItems();
+                }
+                else
+                {
+                    menuItems = menuService.GetAllMenuItems();
+                }
+                displayedMenuItems = menuItems;
+                FilterByCategory(selectedCategory);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error loading menu items: {ex.Message}");
+            }
+        });
+        isLoading = false;
+        StateHasChanged();
+    }
+
+    private async Task ToggleArchived()
+    {
+        showArchived = !showArchived;
+        searchQuery = "";
+        selectedCategory = "All";
+        await LoadMenuItems();
+    }
+
+    private void FilterByCategory(string category)
+    {
+        selectedCategory = category;
+
+        if (showArchived)
+        {
+            displayedMenuItems = menuItems;
+            return;
+        }
+
+        if (category == "All")
+        {
+            displayedMenuItems = menuItems;
+        }
+        else
+        {
+            displayedMenuItems = menuItems.Where(m => m.Category == category).ToList();
+        }
+
+        if (!string.IsNullOrWhiteSpace(searchQuery))
+        {
+            PerformSearch();
+        }
+        else
+        {
+            StateHasChanged();
+        }
+    }
+
+    private void PerformSearch()
+    {
+        if (string.IsNullOrWhiteSpace(searchQuery))
+        {
+            FilterByCategory(selectedCategory);
+        }
+        else
+        {
+            if (showArchived)
+            {
+                displayedMenuItems = menuItems.Where(m =>
+                    m.ItemName.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                    m.Category.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                    m.Description.Contains(searchQuery, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
+            else
+            {
+                var searchResults = menuService.SearchMenuItems(searchQuery);
+                if (selectedCategory != "All")
+                {
+                    displayedMenuItems = searchResults.Where(m => m.Category == selectedCategory).ToList();
+                }
+                else
+                {
+                    displayedMenuItems = searchResults;
+                }
+            }
+        }
+        StateHasChanged();
+    }
+
+    private void OpenAddModal()
+    {
+        isEditMode = false;
+        currentMenuItem = new MenuItem
+        {
+            IsAvailable = true,
+            DateAdded = DateTime.Now,
+            Description = ""
+        };
+        validationErrors.Clear();
+        showModal = true;
+    }
+
+    private void OpenEditModal(MenuItem item)
+    {
+        isEditMode = true;
+        currentMenuItem = new MenuItem
+        {
+            Id = item.Id,
+            ItemName = item.ItemName,
+            Category = item.Category,
+            Price = item.Price,
+            Description = item.Description,
+            IsAvailable = item.IsAvailable,
+            DateAdded = item.DateAdded
+        };
+        validationErrors.Clear();
+        showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+        currentMenuItem = new MenuItem();
+        validationErrors.Clear();
+        isSaving = false;
+    }
+
+    private bool ValidateMenuItem()
+    {
+        validationErrors.Clear();
+
+        if (string.IsNullOrWhiteSpace(currentMenuItem.ItemName))
+        {
+            validationErrors["ItemName"] = "Item name is required";
+        }
+
+        if (string.IsNullOrWhiteSpace(currentMenuItem.Category))
+        {
+            validationErrors["Category"] = "Category is required";
+        }
+
+        if (currentMenuItem.Price <= 0)
+        {
+            validationErrors["Price"] = "Price must be greater than 0";
+        }
+
+        return !validationErrors.Any();
+    }
+
+    private async Task SaveMenuItem()
+    {
+        if (!ValidateMenuItem())
+        {
+            StateHasChanged();
+            return;
+        }
+
+        isSaving = true;
+        StateHasChanged();
+
+        await Task.Run(() =>
+        {
+            try
+            {
+                bool success;
+                if (isEditMode)
+                {
+                    success = menuService.UpdateMenuItem(currentMenuItem);
+                }
+                else
+                {
+                    currentMenuItem.DateAdded = DateTime.Now;
+                    success = menuService.AddMenuItem(currentMenuItem);
+                }
+
+                if (success)
+                {
+                    Console.WriteLine($"Menu item {(isEditMode ? "updated" : "added")} successfully");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error saving menu item: {ex.Message}");
+            }
+        });
+
+        CloseModal();
+        await LoadMenuItems();
+    }
+
+    private async Task ToggleAvailability(int id)
+    {
+        await Task.Run(() =>
+        {
+            try
+            {
+                bool success = menuService.ToggleAvailability(id);
+                if (success)
+                {
+                    Console.WriteLine("Menu item availability toggled");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error toggling availability: {ex.Message}");
+            }
+        });
+        await LoadMenuItems();
+    }
+
+    private async Task ArchiveMenuItem(int id)
+    {
+        await Task.Run(() =>
+        {
+            try
+            {
+                bool success = menuService.ArchiveMenuItem(id);
+                if (success)
+                {
+                    Console.WriteLine("Menu item archived successfully");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error archiving menu item: {ex.Message}");
+            }
+        });
+        await LoadMenuItems();
+    }
+
+    private async Task RestoreMenuItem(int id)
+    {
+        await Task.Run(() =>
+        {
+            try
+            {
+                bool success = menuService.RestoreMenuItem(id);
+                if (success)
+                {
+                    Console.WriteLine("Menu item restored successfully");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error restoring menu item: {ex.Message}");
+            }
+        });
+        await LoadMenuItems();
+    }
+
+    private void ShowDeleteConfirmation(int id)
+    {
+        itemToDelete = id;
+        showDeleteConfirmation = true;
+    }
+
+    private void CloseDeleteConfirmation()
+    {
+        showDeleteConfirmation = false;
+        itemToDelete = 0;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        await Task.Run(() =>
+        {
+            try
+            {
+                bool success = menuService.DeleteMenuItem(itemToDelete);
+                if (success)
+                {
+                    Console.WriteLine("Menu item deleted permanently");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error deleting menu item: {ex.Message}");
+            }
+        });
+        CloseDeleteConfirmation();
+        await LoadMenuItems();
+    }
+
+    private string GetCategoryBadgeClass(string category)
+    {
+        return category switch
+        {
+            "Appetizers" => "primary",
+            "Main Course" => "success",
+            "Desserts" => "warning",
+            "Beverages" => "info",
+            _ => "secondary"
+        };
+    }
+}

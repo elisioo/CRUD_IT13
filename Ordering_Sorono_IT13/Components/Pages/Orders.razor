@@ -1,0 +1,683 @@
+﻿@page "/orders"
+@using Ordering_Sorono_IT13.Data
+@using Ordering_Sorono_IT13.Models
+
+<div class="page-container">
+    <!-- Top Bar -->
+    <div class="top-bar">
+        <div class="row align-items-center">
+            <div class="col-md-6">
+                <h2 class="page-title">Orders Management</h2>
+                <p class="page-subtitle">Manage and track all customer orders.</p>
+            </div>
+            <div class="col-md-6">
+                <div class="search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" class="form-control" placeholder="Search orders..." @bind="searchQuery" @bind:event="oninput" @onkeyup="PerformSearch" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Orders Header -->
+    <div class="orders-header">
+        <div class="d-flex align-items-center gap-3">
+            <h4 class="section-title">@(showArchived ? "Archived Orders" : "Active Orders")</h4>
+            <button class="btn btn-sm @(showArchived ? "btn-secondary" : "btn-outline-secondary")" @onclick="ToggleArchived">
+                <i class="fas fa-@(showArchived ? "list" : "archive")"></i>
+                @(showArchived ? "Show Active" : "Show Archived")
+            </button>
+        </div>
+        <button class="btn btn-primary" @onclick="OpenAddModal">
+            <i class="fas fa-plus me-2"></i>Add Order
+        </button>
+    </div>
+
+    <!-- Orders Table -->
+    <div class="table-card">
+        <div class="table-responsive">
+            @if (isLoading)
+            {
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2 text-muted">Loading orders...</p>
+                </div>
+            }
+            else if (displayedOrders == null || !displayedOrders.Any())
+            {
+                <div class="text-center py-5">
+                    <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+                    <p class="text-muted">@(showArchived ? "No archived orders" : "No orders found")</p>
+                </div>
+            }
+            else
+            {
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Customer</th>
+                            <th>Items</th>
+                            <th>Total</th>
+                            <th>Status</th>
+                            <th>Date</th>
+                            @if (showArchived)
+                            {
+                                <th>Archived Date</th>
+                            }
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var order in displayedOrders)
+                        {
+                            <tr>
+                                <td>#@order.Id.ToString("D3")</td>
+                                <td class="fw-medium">@order.Customer</td>
+                                <td class="text-muted">@order.Items</td>
+                                <td class="fw-semibold">Php @order.Total.ToString("N2")</td>
+                                <td>
+                                    <span class="badge bg-@GetStatusBadgeClass(order.Status)">
+                                        @order.Status
+                                    </span>
+                                </td>
+                                <td class="text-muted">@order.Date.ToString("yyyy-MM-dd")</td>
+                                @if (showArchived)
+                                {
+                                    <td class="text-muted">@order.ArchivedDate?.ToString("yyyy-MM-dd HH:mm")</td>
+                                }
+                                <td>
+                                    @if (!showArchived)
+                                    {
+                                        <button class="btn btn-sm btn-action btn-primary me-1"
+                                                @onclick="() => OpenEditModal(order)"
+                                                title="Edit">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-action btn-warning"
+                                                @onclick="() => ArchiveOrder(order.Id)"
+                                                title="Archive">
+                                            <i class="fas fa-archive"></i>
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-sm btn-action btn-success me-1"
+                                                @onclick="() => RestoreOrder(order.Id)"
+                                                title="Restore">
+                                            <i class="fas fa-undo"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-action btn-danger"
+                                                @onclick="() => ShowDeleteConfirmation(order.Id)"
+                                                title="Delete Permanently">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- Add/Edit Modal -->
+@if (showModal)
+{
+    <div class="modal-backdrop fade show"></div>
+    <div class="modal fade show" style="display: block;" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">@(isEditMode ? "Edit Order" : "Add New Order")</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <!-- Customer Name -->
+                    <div class="mb-3">
+                        <label class="form-label">Customer Name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control @(validationErrors.ContainsKey("Customer") ? "is-invalid" : "")"
+                               @bind="currentOrder.Customer" placeholder="Enter customer name" />
+                        @if (validationErrors.ContainsKey("Customer"))
+                        {
+                            <div class="invalid-feedback">@validationErrors["Customer"]</div>
+                        }
+                    </div>
+
+                    <!-- Menu Items Selection -->
+                    <div class="mb-3">
+                        <label class="form-label">Select Menu Items <span class="text-danger">*</span></label>
+                        @if (validationErrors.ContainsKey("Items"))
+                        {
+                            <div class="alert alert-danger py-2">@validationErrors["Items"]</div>
+                        }
+
+                        <!-- Selected Items Display -->
+                        @if (selectedMenuItems.Any())
+                        {
+                            <div class="selected-items-container mb-3">
+                                <h6 class="mb-2">Selected Items:</h6>
+                                @foreach (var item in selectedMenuItems)
+                                {
+                                    <div class="selected-item-card">
+                                        <div class="item-info">
+                                            <span class="item-name">@item.ItemName</span>
+                                            <span class="item-category badge bg-@GetCategoryBadgeClass(item.Category)">@item.Category</span>
+                                        </div>
+                                        <div class="item-actions">
+                                            <div class="quantity-control">
+                                                <button class="btn btn-sm btn-outline-secondary"
+                                                        @onclick="() => DecreaseQuantity(item.Id)"
+                                                        disabled="@(GetItemQuantity(item.Id) <= 1)">
+                                                    <i class="fas fa-minus"></i>
+                                                </button>
+                                                <span class="quantity-display">@GetItemQuantity(item.Id)</span>
+                                                <button class="btn btn-sm btn-outline-secondary"
+                                                        @onclick="() => IncreaseQuantity(item.Id)">
+                                                    <i class="fas fa-plus"></i>
+                                                </button>
+                                            </div>
+                                            <span class="item-price">Php @(item.Price* GetItemQuantity(item.Id))</span>
+                                            <button class="btn btn-sm btn-danger" @onclick="() => RemoveMenuItem(item.Id)">
+                                                <i class="fas fa-times"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <!-- Available Menu Items -->
+                        <div class="menu-items-grid">
+                            @if (availableMenuItems == null || !availableMenuItems.Any())
+                            {
+                                <div class="alert alert-warning">
+                                    <i class="fas fa-exclamation-triangle me-2"></i>
+                                    No available menu items. Please add menu items first.
+                                </div>
+                            }
+                            else
+                            {
+                                @foreach (var category in availableMenuItems.GroupBy(m => m.Category))
+                                {
+                                    <div class="category-section">
+                                        <h6 class="category-title">@category.Key</h6>
+                                        <div class="items-grid">
+                                            @foreach (var item in category)
+                                            {
+                                                var isSelected = selectedMenuItems.Any(s => s.Id == item.Id);
+                                                <div class="menu-item-card @(isSelected ? "selected" : "")"
+                                                     @onclick="() => ToggleMenuItem(item)">
+                                                    <div class="item-header">
+                                                        <span class="item-title">@item.ItemName</span>
+                                                        @if (isSelected)
+                                                        {
+                                                            <i class="fas fa-check-circle text-success"></i>
+                                                        }
+                                                    </div>
+                                                    <p class="item-description">@item.Description</p>
+                                                    <div class="item-footer">
+                                                        <span class="item-price-tag">Php @item.Price.ToString("N2")</span>
+                                                    </div>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    </div>
+
+                    <!-- Total Amount (Auto-calculated) -->
+                    <div class="mb-3">
+                        <label class="form-label">Total Amount</label>
+                        <div class="total-display">
+                            <h4 class="mb-0">Php @calculatedTotal.ToString("N2")</h4>
+                            <small class="text-muted">Auto-calculated from selected items</small>
+                        </div>
+                    </div>
+
+                    <!-- Status -->
+                    <div class="mb-3">
+                        <label class="form-label">Status</label>
+                        <select class="form-select" @bind="currentOrder.Status">
+                            <option value="Pending">Pending</option>
+                            <option value="Processing">Processing</option>
+                            <option value="Completed">Completed</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveOrder" disabled="@isSaving">
+                        @if (isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                        }
+                        @(isEditMode ? "Update" : "Save") Order
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Delete Confirmation Modal -->
+@if (showDeleteConfirmation)
+{
+    <div class="modal-backdrop fade show"></div>
+    <div class="modal fade show" style="display: block;" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title">⚠️ Confirm Permanent Delete</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseDeleteConfirmation"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0">Are you sure you want to <strong>permanently delete</strong> this order?</p>
+                    <p class="text-danger mb-0 mt-2"><small>This action cannot be undone!</small></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseDeleteConfirmation">Cancel</button>
+                    <button type="button" class="btn btn-danger" @onclick="ConfirmDelete">
+                        <i class="fas fa-trash me-2"></i>Delete Permanently
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private OrderService orderService = new OrderService();
+    private MenuItemService menuService = new MenuItemService();
+    private string searchQuery = "";
+    private bool showModal = false;
+    private bool showDeleteConfirmation = false;
+    private bool isEditMode = false;
+    private bool isSaving = false;
+    private bool isLoading = true;
+    private bool showArchived = false;
+    private int orderToDelete = 0;
+    private Order currentOrder = new Order();
+    private List<Order> orders = new List<Order>();
+    private List<Order> displayedOrders = new List<Order>();
+    private List<MenuItem> availableMenuItems = new List<MenuItem>();
+    private List<MenuItem> selectedMenuItems = new List<MenuItem>();
+    private Dictionary<int, int> itemQuantities = new Dictionary<int, int>(); // MenuItemId -> Quantity
+    private decimal calculatedTotal = 0;
+    private Dictionary<string, string> validationErrors = new Dictionary<string, string>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOrders();
+        await LoadMenuItems();
+    }
+
+    private async Task LoadMenuItems()
+    {
+        await Task.Run(() =>
+        {
+            try
+            {
+                availableMenuItems = menuService.GetAvailableMenuItems();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error loading menu items: {ex.Message}");
+            }
+        });
+    }
+
+    private async Task LoadOrders()
+    {
+        isLoading = true;
+        await Task.Run(() =>
+        {
+            try
+            {
+                if (showArchived)
+                {
+                    orders = orderService.GetArchivedOrders();
+                }
+                else
+                {
+                    orders = orderService.GetAllOrders();
+                }
+                displayedOrders = orders;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error loading orders: {ex.Message}");
+            }
+        });
+        isLoading = false;
+        StateHasChanged();
+    }
+
+    private async Task ToggleArchived()
+    {
+        showArchived = !showArchived;
+        searchQuery = "";
+        await LoadOrders();
+    }
+
+    private void PerformSearch()
+    {
+        if (string.IsNullOrWhiteSpace(searchQuery))
+        {
+            displayedOrders = orders;
+        }
+        else
+        {
+            if (showArchived)
+            {
+                displayedOrders = orders.Where(o =>
+                    o.Customer.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
+                    o.Items.Contains(searchQuery, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
+            else
+            {
+                displayedOrders = orderService.SearchOrders(searchQuery);
+            }
+        }
+        StateHasChanged();
+    }
+
+    private void OpenAddModal()
+    {
+        isEditMode = false;
+        currentOrder = new Order { Status = "Pending", Date = DateTime.Now };
+        selectedMenuItems.Clear();
+        itemQuantities.Clear();
+        calculatedTotal = 0;
+        validationErrors.Clear();
+        showModal = true;
+    }
+
+    private void OpenEditModal(Order order)
+    {
+        isEditMode = true;
+        currentOrder = new Order
+        {
+            Id = order.Id,
+            Customer = order.Customer,
+            Items = order.Items,
+            Total = order.Total,
+            Status = order.Status,
+            Date = order.Date
+        };
+
+        // Parse existing items and populate selectedMenuItems
+        ParseOrderItems(order.Items);
+        calculatedTotal = order.Total;
+        validationErrors.Clear();
+        showModal = true;
+    }
+
+    private void ParseOrderItems(string itemsString)
+    {
+        selectedMenuItems.Clear();
+        itemQuantities.Clear();
+
+        if (string.IsNullOrWhiteSpace(itemsString))
+            return;
+
+        // Format: "Item1 x2, Item2 x1, Item3 x3"
+        var itemParts = itemsString.Split(new[] { ", " }, StringSplitOptions.RemoveEmptyEntries);
+
+        foreach (var part in itemParts)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(part, @"(.+?)\s+x(\d+)");
+            if (match.Success)
+            {
+                var itemName = match.Groups[1].Value.Trim();
+                var quantity = int.Parse(match.Groups[2].Value);
+
+                var menuItem = availableMenuItems.FirstOrDefault(m => m.ItemName == itemName);
+                if (menuItem != null)
+                {
+                    selectedMenuItems.Add(menuItem);
+                    itemQuantities[menuItem.Id] = quantity;
+                }
+            }
+        }
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+        currentOrder = new Order();
+        selectedMenuItems.Clear();
+        itemQuantities.Clear();
+        calculatedTotal = 0;
+        validationErrors.Clear();
+        isSaving = false;
+    }
+
+    private void ToggleMenuItem(MenuItem item)
+    {
+        var existingItem = selectedMenuItems.FirstOrDefault(s => s.Id == item.Id);
+
+        if (existingItem != null)
+        {
+            RemoveMenuItem(item.Id);
+        }
+        else
+        {
+            selectedMenuItems.Add(item);
+            itemQuantities[item.Id] = 1;
+            CalculateTotal();
+        }
+
+        StateHasChanged();
+    }
+
+    private void RemoveMenuItem(int itemId)
+    {
+        var item = selectedMenuItems.FirstOrDefault(s => s.Id == itemId);
+        if (item != null)
+        {
+            selectedMenuItems.Remove(item);
+            itemQuantities.Remove(itemId);
+            CalculateTotal();
+        }
+    }
+
+    private void IncreaseQuantity(int itemId)
+    {
+        if (itemQuantities.ContainsKey(itemId))
+        {
+            itemQuantities[itemId]++;
+            CalculateTotal();
+        }
+    }
+
+    private void DecreaseQuantity(int itemId)
+    {
+        if (itemQuantities.ContainsKey(itemId) && itemQuantities[itemId] > 1)
+        {
+            itemQuantities[itemId]--;
+            CalculateTotal();
+        }
+    }
+
+    private int GetItemQuantity(int itemId)
+    {
+        return itemQuantities.ContainsKey(itemId) ? itemQuantities[itemId] : 1;
+    }
+
+    private void CalculateTotal()
+    {
+        calculatedTotal = selectedMenuItems.Sum(item => item.Price * GetItemQuantity(item.Id));
+    }
+
+    private string BuildItemsString()
+    {
+        return string.Join(", ", selectedMenuItems.Select(item =>
+            $"{item.ItemName} x{GetItemQuantity(item.Id)}"));
+    }
+
+    private bool ValidateOrder()
+    {
+        validationErrors.Clear();
+
+        if (string.IsNullOrWhiteSpace(currentOrder.Customer))
+        {
+            validationErrors["Customer"] = "Customer name is required";
+        }
+
+        if (!selectedMenuItems.Any())
+        {
+            validationErrors["Items"] = "Please select at least one menu item";
+        }
+
+        return !validationErrors.Any();
+    }
+
+    private async Task SaveOrder()
+    {
+        if (!ValidateOrder())
+        {
+            StateHasChanged();
+            return;
+        }
+
+        isSaving = true;
+        StateHasChanged();
+
+        // Build items string and set total
+        currentOrder.Items = BuildItemsString();
+        currentOrder.Total = calculatedTotal;
+
+        await Task.Run(() =>
+        {
+            try
+            {
+                bool success;
+                if (isEditMode)
+                {
+                    success = orderService.UpdateOrder(currentOrder);
+                }
+                else
+                {
+                    currentOrder.Date = DateTime.Now;
+                    success = orderService.AddOrder(currentOrder);
+                }
+
+                if (success)
+                {
+                    Console.WriteLine($"Order {(isEditMode ? "updated" : "added")} successfully");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error saving order: {ex.Message}");
+            }
+        });
+
+        CloseModal();
+        await LoadOrders();
+    }
+
+    private async Task ArchiveOrder(int id)
+    {
+        await Task.Run(() =>
+        {
+            try
+            {
+                bool success = orderService.ArchiveOrder(id);
+                if (success)
+                {
+                    Console.WriteLine("Order archived successfully");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error archiving order: {ex.Message}");
+            }
+        });
+        await LoadOrders();
+    }
+
+    private async Task RestoreOrder(int id)
+    {
+        await Task.Run(() =>
+        {
+            try
+            {
+                bool success = orderService.RestoreOrder(id);
+                if (success)
+                {
+                    Console.WriteLine("Order restored successfully");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error restoring order: {ex.Message}");
+            }
+        });
+        await LoadOrders();
+    }
+
+    private void ShowDeleteConfirmation(int id)
+    {
+        orderToDelete = id;
+        showDeleteConfirmation = true;
+    }
+
+    private void CloseDeleteConfirmation()
+    {
+        showDeleteConfirmation = false;
+        orderToDelete = 0;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        await Task.Run(() =>
+        {
+            try
+            {
+                bool success = orderService.DeleteOrder(orderToDelete);
+                if (success)
+                {
+                    Console.WriteLine("Order deleted permanently");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error deleting order: {ex.Message}");
+            }
+        });
+        CloseDeleteConfirmation();
+        await LoadOrders();
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Completed" => "success",
+            "Processing" => "info",
+            "Pending" => "warning",
+            _ => "secondary"
+        };
+    }
+
+    private string GetCategoryBadgeClass(string category)
+    {
+        return category switch
+        {
+            "Appetizers" => "primary",
+            "Main Course" => "success",
+            "Desserts" => "warning",
+            "Beverages" => "info",
+            _ => "secondary"
+        };
+    }
+}
